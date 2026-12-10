@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Let me sign that</title>
+<meta name="description" content="Stamp a reusable signature block (names, signatures, dates) onto any PDF, right in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2714%27 fill=%27none%27 stroke=%27%231b1c1e%27 stroke-width=%273%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%278%27 fill=%27%23d6ea38%27 stroke=%27%231b1c1e%27 stroke-width=%273%27/%3E%3C/svg%3E">
+<style>
+/* VOICE: precise and technical, an operator's console for paperwork
+   IDEA: a spec sheet / ID poster: crop marks, unit codes, a barcode, one lime field
+   PICTURE: the live PDF page itself, framed by crop marks, with a draggable signature block
+   COLOUR and TYPE: warm grey ground, white panels, charcoal ink, one lime accent; Helvetica throughout
+   LAYOUT: lime rail at left, preview centre, settings tabs right; stacks below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#e9e9e4,#121311);--paper:light-dark(#fbfbf8,#1c1d1a);--ink:light-dark(#1b1c1e,#ecece6);--mut:light-dark(#74766f,#9c9e96);--line:light-dark(#cfd0c8,#34362f);--stage:light-dark(#d8d9d2,#0b0c0a);--field:light-dark(#f1f1ec,#262723);--lime:#d6ea38;--lime2:#c3d820;--onlime:#1b1c1e;--disp:"Helvetica Neue",Helvetica,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--lime2);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.rail{position:fixed;inset:0 auto 0 0;width:64px;background:var(--lime);color:var(--onlime);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:18px 0;z-index:2;overflow:hidden}
+.rail b{writing-mode:vertical-rl;transform:rotate(180deg);font:700 92px/0.9 var(--disp);color:transparent;-webkit-text-stroke:2px var(--onlime);letter-spacing:-.02em;white-space:nowrap}
+.rail i{font:600 11px var(--disp);writing-mode:vertical-rl;font-style:normal}
+.rail .chev{display:grid;gap:4px}.rail .chev span{width:18px;height:10px;background:var(--onlime);clip-path:polygon(0 0,50% 100%,100% 0,80% 0,50% 60%,20% 0)}
+.shell{padding-left:64px}
+@media(max-width:1100px){.rail{display:none}.shell{padding-left:0}}
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;padding:18px max(3vw,16px) 14px;border-bottom:1px solid var(--line)}
+.brand{display:flex;gap:14px;align-items:center}
+.mark{width:42px;height:42px;border:2px solid var(--ink);border-radius:50%;position:relative;flex:none}
+.mark::before{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--lime);border:2px solid var(--ink)}
+.mark::after{content:"";position:absolute;left:-7px;right:-7px;top:50%;height:2px;background:var(--ink)}
+h1{margin:0;font:700 clamp(24px,3vw,34px)/1.05 var(--disp);letter-spacing:-.01em}
+.code{margin:2px 0 0;font:500 13px var(--disp);color:var(--mut)}
+.tpl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--paper);cursor:pointer;font:600 14px var(--disp);border-radius:2px}
+.btn:hover{background:var(--field)}
+.btn.pri{background:var(--lime);color:var(--onlime);border-color:var(--onlime);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}
+.btn.pri:hover{background:var(--lime2)}
+.btn.ghost{border-color:var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{min-height:36px;padding:0 10px;font-size:13px}
+select,input[type=text],input[type=number],input[type=date]{min-height:44px;border:1px solid var(--line);background:var(--field);padding:6px 10px;border-radius:2px;font-size:16px;width:100%}
+.tpl select{width:min(300px,70vw)}
+.savebox{display:flex;gap:8px;width:100%;justify-content:flex-end}
+.savebox input{max-width:280px}
+</style>
+<aside class="rail" aria-hidden="true"><div class="chev"><span></span><span></span><span></span></div><b>SIGN//THAT</b><i>PDF-T01</i></aside>
+<div class="shell">
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Let me sign that</h1><p class="code">// signature template · names, signatures, dates</p></div></div>
+  <div class="tpl">
+    <label class="sr" for="tplSel" style="position:absolute;left:-9999px">Template</label>
+    <select id="tplSel" aria-label="Template"></select>
+    <button class="btn ghost sm" id="tplSave" type="button">Save as…</button>
+    <button class="btn ghost sm" id="tplDel" type="button">Delete</button>
+    <button class="btn ghost sm" id="tplExp" type="button">Export</button>
+    <button class="btn ghost sm" id="tplImp" type="button">Import</button>
+    <button class="btn ghost sm" id="undo" type="button" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
+    <form class="savebox" id="saveBox" hidden><input type="text" id="tplName" placeholder="Template name" maxlength="60"><button class="btn sm pri" type="submit">Save</button><button class="btn sm ghost" type="button" id="saveCancel">Cancel</button></form>
+  </div>
+</header>
+
+<style>
+.work{display:grid;grid-template-columns:minmax(0,1fr) 410px;align-items:start}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stage{min-height:0;padding:22px 14px}}
+.left{padding:16px max(2vw,12px) 24px max(3vw,16px);display:grid;gap:12px}
+.files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--paper);min-height:40px;max-width:100%}
+.chip button{background:none;border:0;cursor:pointer;min-height:40px}
+.chip .nm{padding:0 6px 0 12px;font-weight:600;font-size:14px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.chip .pg{font:500 12px var(--disp);color:var(--mut);padding-right:4px;white-space:nowrap}
+.chip .x{width:36px;color:var(--mut);font-size:18px}
+.chip.on{border-color:var(--ink);box-shadow:inset 0 -3px 0 var(--lime)}
+.stage{position:relative;background:var(--stage) repeating-linear-gradient(135deg,transparent 0 11px,color-mix(in srgb,var(--ink) 5%,transparent) 11px 12px);padding:28px 24px;min-height:420px;display:grid;place-items:center;overflow:auto;max-height:82vh}
+.stage.drag{outline:3px dashed var(--lime2);outline-offset:-10px}
+.crop{position:absolute;width:22px;height:22px;border-color:var(--ink);border-style:solid;border-width:0;pointer-events:none}
+.c1{top:8px;left:8px;border-top-width:2px;border-left-width:2px}.c2{top:8px;right:8px;border-top-width:2px;border-right-width:2px}.c3{bottom:8px;left:8px;border-bottom-width:2px;border-left-width:2px}.c4{bottom:8px;right:8px;border-bottom-width:2px;border-right-width:2px}
+.sheet{position:relative;box-shadow:0 1px 0 var(--line),0 14px 34px -14px rgba(0,0,0,.45);background:#fff;line-height:0}
+.sheet canvas{display:block}
+.msg{font:500 14px var(--disp);color:var(--mut);text-align:center;line-height:1.5}
+#ov{position:absolute;inset:0}
+.blk{position:absolute;border:1.5px dashed color-mix(in srgb,var(--lime2) 50%,transparent);background:transparent;cursor:grab;touch-action:none;transition:background .15s,border-color .15s}
+.blk::before{content:"";position:absolute;inset:-22px}
+.blk:active{cursor:grabbing}
+.blk span{position:absolute;left:-1.5px;bottom:100%;background:var(--lime);color:var(--onlime);font:700 11px/1 var(--disp);padding:4px 6px;white-space:nowrap;line-height:1;opacity:0;transition:opacity .15s;pointer-events:none}
+.blk:hover,.blk:focus-visible,.blk.dragging{border-color:var(--lime2);background:color-mix(in srgb,var(--lime) 12%,transparent)}
+.blk:hover span,.blk:focus-visible span,.blk.dragging span{opacity:1}
+@media(hover:none){.blk span{opacity:1}}
+.ph{position:absolute;border:1.5px dashed #8a8c84;background:rgba(214,234,56,.18);color:#3d3f38;font:600 11px/1.1 var(--disp);display:grid;place-items:center;cursor:pointer;text-align:center;padding:2px}
+.ph:hover{background:rgba(214,234,56,.4)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.nav{display:flex;gap:6px;align-items:center}
+.status{font:500 13px var(--disp);color:var(--mut)}
+.seg{display:inline-flex;border:1px solid var(--line);background:var(--field);flex-wrap:wrap}
+.seg button{border:0;background:none;min-height:40px;padding:0 12px;cursor:pointer;font:600 13px var(--disp);display:inline-flex;gap:6px;align-items:center}
+.seg button[aria-pressed=true]{background:var(--lime);color:var(--onlime)}
+.dl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
+.dl .note{font-size:14px;color:var(--mut);flex:1 1 220px}
+.sample{font:600 12px var(--disp);background:var(--ink);color:var(--paper);padding:3px 8px}
+</style>
+<main class="work">
+<section class="left" aria-label="Preview">
+  <div class="files" id="files"><button class="btn sm" id="addPdf" type="button">+ Add PDFs</button></div>
+  <div class="stage" id="stage">
+    <span class="crop c1"></span><span class="crop c2"></span><span class="crop c3"></span><span class="crop c4"></span>
+    <div class="sheet" id="sheet" hidden><canvas id="cv"></canvas><div id="ov"></div></div>
+    <p class="msg" id="msg">Loading the PDF engine…</p>
+  </div>
+  <div class="bar">
+    <div class="nav"><button class="btn sm ghost" id="pPrev" type="button" aria-label="Previous page">‹</button><button class="btn sm ghost" id="pNext" type="button" aria-label="Next page">›</button><span class="status" id="status"></span></div>
+    <div class="seg" id="viewSeg"><button type="button" data-v="page" aria-pressed="true">Whole page</button><button type="button" data-v="width">Fit width</button></div>
+  </div>
+  <div class="dl">
+    <button class="btn pri" id="dlBtn" type="button" disabled>Download signed PDF</button>
+    <button class="btn ghost" id="dlEach" type="button" hidden>Save each separately</button>
+    <span class="note" id="dlNote">Add a PDF to sign it. Drag the dashed block on the page to move it.</span>
+  </div>
+</section>
+
+<style>
+.panel{background:var(--paper);border-left:1px solid var(--line);min-height:calc(100vh - 80px)}
+@media(max-width:900px){.panel{border-left:0;border-top:1px solid var(--line);min-height:0}}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper);z-index:1}
+.tabs button{border:0;background:none;min-height:48px;cursor:pointer;font:600 14px var(--disp);color:var(--mut);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--lime2)}
+.pane{padding:18px 18px 28px;display:grid;gap:18px}
+.grp{display:grid;gap:10px}
+.grp>h3{margin:0;font:700 13px var(--disp);display:flex;align-items:center;gap:8px}
+.grp>h3::before{content:"";width:10px;height:10px;background:var(--lime2);clip-path:polygon(0 100%,100% 0,100% 100%)}
+.hint{margin:0;font-size:14px;color:var(--mut)}
+.f{display:grid;gap:4px;font-size:14px;font-weight:500}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.num{position:relative}.num input{padding-right:40px}.num i{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:500 12px var(--disp);color:var(--mut);font-style:normal;pointer-events:none}
+.tg{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer;font-size:15px}
+.tg input{width:20px;height:20px;accent-color:var(--lime2);margin:0}
+.dim{opacity:.45}
+.card{border:1px solid var(--line);background:var(--bg);padding:12px;display:grid;gap:10px;position:relative}
+.card header{display:flex;justify-content:space-between;align-items:center}
+.card header b{font:700 13px var(--disp)}
+.card header b em{font-style:normal;background:var(--lime);color:var(--onlime);padding:2px 6px;margin-right:6px}
+.sigbox{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.thumb{width:120px;height:56px;border:1px solid var(--line);background:#fff conic-gradient(#eee 25%,#fff 0 50%,#eee 0 75%,#fff 0) 0 0/12px 12px;display:grid;place-items:center;flex:none}
+.thumb img{max-width:112px;max-height:50px}
+.thumb span{font:500 11px var(--disp);color:#888}
+.mini{display:flex;flex-wrap:wrap;gap:6px}
+.units{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;border-bottom:1px solid var(--line);font:700 13px var(--disp)}
+</style>
+<aside class="panel" aria-label="Template settings">
+  <div class="units"><span>Units</span><div class="seg" data-k="unit"><button type="button" data-v="mm">mm</button><button type="button" data-v="cm">cm</button><button type="button" data-v="in">inches</button><button type="button" data-v="pt">points</button></div></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" type="button" data-tab="lay" aria-selected="true">Layout</button>
+    <button role="tab" type="button" data-tab="ppl" aria-selected="false">People</button>
+    <button role="tab" type="button" data-tab="fmt" aria-selected="false">Format</button>
+    <button role="tab" type="button" data-tab="plc" aria-selected="false">Place</button>
+  </div>
+
+  <div class="pane" data-pane="lay">
+    <div class="grp"><h3>Arrangement</h3>
+      <div class="seg" data-k="layout">
+        <button type="button" data-v="row"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><rect x="0" y="8" width="9" height="2" fill="currentColor"/><rect x="13" y="8" width="9" height="2" fill="currentColor"/><rect x="1" y="12" width="7" height="1.5" fill="currentColor" opacity=".5"/><rect x="14" y="12" width="7" height="1.5" fill="currentColor" opacity=".5"/></svg>Side by side</button>
+        <button type="button" data-v="stack"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><rect x="0" y="1" width="10" height="2" fill="currentColor"/><rect x="0" y="4.5" width="8" height="1.5" fill="currentColor" opacity=".5"/><rect x="0" y="9" width="10" height="2" fill="currentColor"/><rect x="0" y="12.5" width="8" height="1.5" fill="currentColor" opacity=".5"/></svg>Stacked</button>
+      </div>
+      <p class="hint">Side by side puts each signatory in its own column across the page. Stacked puts them one above the other, like a formal letter.</p>
+    </div>
+    <div class="grp"><h3>Text alignment</h3>
+      <div class="seg" data-k="align"><button type="button" data-v="left">Left</button><button type="button" data-v="center">Center</button><button type="button" data-v="right">Right</button></div>
+      <p class="hint">How the name, caption and date line up inside each signatory block.</p>
+    </div>
+    <div class="grp" id="blockGrp"><h3>Block position (stacked)</h3>
+      <div class="seg" data-k="blockAlign"><button type="button" data-v="left">Left</button><button type="button" data-v="center">Center</button><button type="button" data-v="right">Right</button></div>
+      <p class="hint">Where the whole stacked block sits across the page.</p>
+    </div>
+    <div class="grp"><h3>Name style</h3>
+      <label class="tg"><input type="checkbox" data-k="upper"> Names in capital letters</label>
+      <label class="tg"><input type="checkbox" data-k="bold"> Bold names</label>
+      <label class="tg"><input type="checkbox" data-k="line"> Signature line above the name</label>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="ppl" hidden>
+    <div id="sigs" style="display:grid;gap:12px"></div>
+    <button class="btn ghost" type="button" id="addSig">+ Add signatory</button>
+    <label class="tg"><input type="checkbox" id="cleanBg" checked> Remove white paper background from uploaded signatures</label>
+    <p class="hint">For the cleanest result, photograph or scan your signature in dark ink on plain white paper. Signature images are kept only in this browser and inside templates you export.</p>
+  </div>
+
+  <div class="pane" data-pane="fmt" hidden>
+    <div class="grp"><h3>Font</h3>
+      <select data-k="font" aria-label="Font"><option value="arial">Arial</option><option value="calibri">Calibri</option><option value="gothic">Century Gothic</option><option value="helvetica">Helvetica</option><option value="lato">Lato</option><option value="times">Times New Roman</option></select>
+      <p class="hint" id="fontNote"></p>
+      <div class="g2">
+        <label class="f">Name size<div class="num"><input type="number" data-k="nameSize" min="5" max="24" step="0.5"><i>pt</i></div></label>
+        <label class="f">Caption size<div class="num"><input type="number" data-k="capSize" min="5" max="20" step="0.5"><i>pt</i></div></label>
+        <label class="f">Date size<div class="num"><input type="number" data-k="dateSize" min="5" max="20" step="0.5"><i>pt</i></div></label>
+        <label class="f">Label size<div class="num"><input type="number" data-k="labelSize" min="5" max="20" step="0.5"><i>pt</i></div></label>
+      </div>
+    </div>
+    <div class="grp"><h3>Date</h3>
+      <div class="seg" data-k="datePos"><button type="button" data-v="beside">Beside signature</button><button type="button" data-v="above">Above</button><button type="button" data-v="below">Below caption</button></div>
+      <div class="g2">
+        <label class="f">Text before date<input type="text" data-k="datePrefix" maxlength="30"></label>
+        <label class="f">Date format<select data-k="dateFmt"><option value="dMy">1 October 2026</option><option value="Mdy">October 1, 2026</option><option value="dmy3">1 Oct 2026</option><option value="dd/mm">01/10/2026</option><option value="mm/dd">10/01/2026</option><option value="iso">2026-10-01</option></select></label>
+        <label class="f">Nudge across<div class="num"><input type="number" data-k="dateDx" data-len><i class="u">mm</i></div></label>
+        <label class="f">Nudge up<div class="num"><input type="number" data-k="dateDy" data-len><i class="u">mm</i></div></label>
+      </div>
+    </div>
+    <div class="grp"><h3>Signature image</h3>
+      <div class="g2">
+        <label class="f">Width<div class="num"><input type="number" data-k="sigW" data-len><i class="u">mm</i></div></label>
+        <label class="f">Height from name<div class="num"><input type="number" data-k="sigLift" data-len><i class="u">mm</i></div></label>
+      </div>
+      <p class="hint">Height from name is where the bottom of the signature sits, measured from the bottom of the printed name. Below zero lets the signature overlap the name, as in a hand-signed form.</p>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="plc" hidden>
+    <div class="grp"><h3>Pages to sign</h3>
+      <div class="seg" data-k="pages"><button type="button" data-v="last">Last</button><button type="button" data-v="first">First</button><button type="button" data-v="all">Every page</button><button type="button" data-v="custom">Custom</button></div>
+      <label class="f" id="customWrap">Page list<input type="text" data-k="custom" placeholder="e.g. 1, 3-4, last"></label>
+    </div>
+    <div class="grp"><h3>Position</h3>
+      <div class="g2">
+        <label class="f">From bottom edge<div class="num"><input type="number" data-k="mBottom" data-len><i class="u">mm</i></div></label>
+        <label class="f">Side margins<div class="num"><input type="number" data-k="mSide" data-len><i class="u">mm</i></div></label>
+        <label class="f">Shift across<div class="num"><input type="number" data-k="shiftX" data-len><i class="u">mm</i></div></label>
+        <label class="f" id="gapWrap">Gap between blocks<div class="num"><input type="number" data-k="gap" data-len><i class="u">mm</i></div></label>
+      </div>
+      <p class="hint">From bottom edge measures to the lowest line of text. Dragging the block on the preview changes these two values.</p>
+      <button class="btn ghost sm" type="button" id="resetPos" style="justify-self:start">Reset position</button>
+    </div>
+    <div class="grp"><h3>Different page sizes</h3>
+      <div class="seg" data-k="scale"><button type="button" data-v="fixed">Same size everywhere</button><button type="button" data-v="relative">Scale with page</button></div>
+      <p class="hint">Same size keeps text and signature at exactly the size you set on A4, Letter, Legal or any other PDF, portrait or landscape. Scale with page grows or shrinks everything with the page’s shorter side (A4 = 100%), so a landscape page is not blown up.</p>
+    </div>
+  </div>
+</aside>
+</main>
+
+<style>
+.foot{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:14px max(3vw,16px) 22px;border-top:1px solid var(--line);font:500 13px var(--disp);color:var(--mut)}
+.bc{height:30px;width:200px;color:var(--ink)}
+.modal{position:fixed;inset:0;background:rgba(10,11,9,.55);display:grid;place-items:center;z-index:10;padding:16px}
+.dlg{background:var(--paper);border:1px solid var(--ink);width:min(620px,100%);padding:18px;display:grid;gap:12px}
+.dlg h2{margin:0;font:700 22px/1.1 var(--disp)}
+#padc{width:100%;height:220px;background:#fff;border:1px dashed #9a9c94;touch-action:none;cursor:crosshair;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;font:600 14px var(--disp);z-index:20;max-width:90vw;border-left:6px solid var(--lime)}
+</style>
+<footer class="foot">
+  <span>Your PDFs are processed in this browser and are never uploaded. Settings and templates are remembered on this device.</span>
+  <svg class="bc" id="bc" viewBox="0 0 200 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+</footer>
+</div>
+
+<div class="modal" id="pad" hidden role="dialog" aria-modal="true" aria-labelledby="padT">
+  <div class="dlg">
+    <h2 id="padT">Draw a signature</h2>
+    <canvas id="padc"></canvas>
+    <div class="row">
+      <div class="seg" id="inkSeg"><button type="button" data-v="#111111" aria-pressed="true">Black ink</button><button type="button" data-v="#1a3fa8" aria-pressed="false">Blue ink</button></div>
+      <span style="flex:1"></span>
+      <button class="btn ghost sm" type="button" id="padClr">Clear</button>
+      <button class="btn ghost sm" type="button" id="padNo">Cancel</button>
+      <button class="btn pri sm" type="button" id="padOk">Use signature</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+<input type="file" id="pdfIn" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="imgIn" accept="image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="jsonIn" accept=".json,application/json" hidden>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="fonts/fonts.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const MM=72/25.4;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const pad2=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())};
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const toastEl=$('#toast');let tt;
+function toast(t){toastEl.textContent=t;toastEl.hidden=false;clearTimeout(tt);tt=setTimeout(()=>toastEl.hidden=true,3200)}
+
+const FONTS={arial:{label:'Arial',r:'arial-r',b:'arial-b'},calibri:{label:'Calibri',r:'calibri-r',b:'calibri-b'},gothic:{label:'Century Gothic',r:'gothic-r',b:'gothic-b'},helvetica:{label:'Helvetica',std:['Helvetica','HelveticaBold']},lato:{label:'Lato',r:'lato-r',b:'lato-b'},times:{label:'Times New Roman',std:['TimesRoman','TimesRomanBold']}};
+const FNOTE={arial:'Uses Liberation Sans, a free twin of Arial with identical letter widths.',calibri:'Uses Carlito, a free twin of Calibri with identical letter widths.',gothic:'Uses TeX Gyre Adventor, the free version of the geometric design Century Gothic was built to match.',helvetica:'Built into every PDF reader.',lato:'Lato regular; bold uses Carlito Bold, which is drawn from Lato.',times:'Uses the Times face built into every PDF reader.'};
+const UF={mm:1,cm:.1,in:1/25.4,pt:72/25.4},UD={mm:1,cm:2,in:3,pt:1},UST={mm:.5,cm:.05,in:.02,pt:1};
+const toU=v=>+(v*UF[S.unit]).toFixed(UD[S.unit]),fromU=v=>v/UF[S.unit];
+const fmtLen=pt=>{const v=pt/MM*UF[S.unit];return (S.unit==='mm'||S.unit==='pt'?Math.round(v):+v.toFixed(1))+''};
+const mkSig=o=>({label:'',name:'',cap:'',img:null,size:100,dx:0,dateOn:false,date:today(),...o});
+const DEF={unit:'mm',layout:'row',align:'center',blockAlign:'right',font:'arial',nameSize:10,capSize:8,dateSize:9,labelSize:9,bold:false,upper:true,line:false,
+  datePos:'beside',datePrefix:'signed: ',dateFmt:'dMy',dateDx:0,dateDy:0,sigW:30,sigLift:-6,pages:'last',custom:'',mBottom:20,mSide:15,shiftX:0,gap:12,scale:'fixed',
+  sigs:[mkSig({name:'Juan dela Cruz',cap:'Printed Name & Signature',dateOn:true})]};
+const BUILTIN=[
+  {name:'One signatory (default)',data:{}},
+  {name:'Two signatories, side by side',data:{sigs:[mkSig({name:'Juan dela Cruz',cap:'Printed Name & Signature of Teacher',dateOn:true}),mkSig({name:'Maria dela Cruz',cap:'Printed Name & Signature of Supervisor'})]}},
+  {name:'Formal letter, stacked left',data:{layout:'stack',align:'left',blockAlign:'left',upper:false,bold:true,datePos:'below',datePrefix:'Date: ',dateFmt:'Mdy',mBottom:28,mSide:25,nameSize:11,capSize:9.5,labelSize:10.5,sigLift:0.5,sigW:34,
+    sigs:[mkSig({label:'Prepared by:',name:'Juan dela Cruz',cap:'Teacher',dateOn:true}),mkSig({label:'Noted by:',name:'Maria dela Cruz',cap:'Supervisor'})]}},
+  {name:'Stacked, right side',data:{layout:'stack',align:'center',blockAlign:'right',datePos:'below',datePrefix:'Date signed: ',mSide:20,
+    sigs:[mkSig({name:'Juan dela Cruz',cap:'Printed Name & Signature of Teacher',dateOn:true}),mkSig({name:'Maria dela Cruz',cap:'Printed Name & Signature of Supervisor',dateOn:true})]}},
+  {name:'Three across (prepared, checked, noted)',data:{nameSize:9,capSize:7.5,datePos:'below',datePrefix:'',sigW:26,mSide:12,
+    sigs:[mkSig({label:'Prepared by:',name:'Juan dela Cruz',cap:'Teacher',dateOn:true}),mkSig({label:'Checked by:',name:'Maria dela Cruz',cap:'Supervisor',dateOn:true}),mkSig({label:'Noted by:',name:'',cap:'Principal',dateOn:true})]}}
+];
+function okImg(im){return im&&typeof im.url==='string'&&im.url.startsWith('data:image/png;base64,')&&im.w>0&&im.h>0?{url:im.url,w:+im.w,h:+im.h}:null}
+function normalize(d){
+  const o={...clone(DEF),...clone(d||{})};
+  for(const k of Object.keys(DEF)) if(typeof DEF[k]==='number'){o[k]=Number(o[k]);if(!isFinite(o[k]))o[k]=DEF[k]}
+  o.font={Helvetica:'helvetica',Times:'times',Courier:'arial'}[o.font]||o.font;if(!FONTS[o.font])o.font='arial';if(!UF[o.unit])o.unit='mm';
+  o.sigs=(Array.isArray(d&&d.sigs)&&d.sigs.length?d.sigs:DEF.sigs).slice(0,4).map(g=>{const s=mkSig(g);s.img=okImg(g.img);s.size=+s.size||100;s.dx=+s.dx||0;return s});
+  return o;
+}
+let S=normalize(LS.get('ipdf.cur.v2')||{});
+let saved=(LS.get('ipdf.tpl.v1')||[]).filter(t=>t&&t.name&&t.data);
+let lastSnap=JSON.stringify(S);const HIST=[];
+let saveT;function persist(){clearTimeout(saveT);saveT=setTimeout(()=>{if(!LS.set('ipdf.cur.v2',S))toast('This browser could not remember the settings (storage full or blocked).')},300)}
+function commit(){const s=JSON.stringify(S);if(s===lastSnap)return;HIST.push(lastSnap);if(HIST.length>60)HIST.shift();lastSnap=s;persist();$('#undo').disabled=!HIST.length}
+function undo(){if(!HIST.length)return;lastSnap=HIST.pop();S=normalize(JSON.parse(lastSnap));syncAll();persist();schedule();$('#undo').disabled=!HIST.length}
+
+/* ---------- dates & text ---------- */
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function fmtDate(s){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');if(!m)return '';
+  const y=+m[1],mo=+m[2],d=+m[3];if(mo<1||mo>12)return '';
+  switch(S.dateFmt){case 'Mdy':return MON[mo-1]+' '+d+', '+y;case 'dmy3':return d+' '+MON[mo-1].slice(0,3)+' '+y;case 'dd/mm':return pad2(d)+'/'+pad2(mo)+'/'+y;case 'mm/dd':return pad2(mo)+'/'+pad2(d)+'/'+y;case 'iso':return s;default:return d+' '+MON[mo-1]+' '+y}
+}
+function safe(font,t){t=String(t||'').replace(/[\r\n\t]+/g,' ');if(!t)return '';return [...t].map(c=>font.ok(c)?c:font.ok('?')?'?':'').join('')}
+
+/* ---------- layout geometry (display coordinates, points, origin bottom-left) ---------- */
+function geom(Wd,Hd,F){
+  const k=S.scale==='relative'?Math.min(Wd,Hd)/595.28:1,mm=v=>v*MM*k;
+  const fN=S.bold?F.bold:F.reg,fC=F.reg;
+  const ns=S.nameSize*k,cs=S.capSize*k,ds=S.dateSize*k,ls=S.labelSize*k;
+  const al=(w,tw)=>S.align==='left'?0:S.align==='right'?tw-w:(tw-w)/2;
+  const blocks=S.sigs.map((g,i)=>{
+    const nT=safe(fN,S.upper?g.name.toUpperCase():g.name),cT=safe(fC,g.cap),lT=safe(fC,g.label);
+    const dT=g.dateOn?safe(fC,(S.datePrefix||'')+fmtDate(g.date)):'';
+    const nW=nT?fN.w(nT,ns):0,cW=cT?fC.w(cT,cs):0,dW=dT?fC.w(dT,ds):0,lW=lT?fC.w(lT,ls):0;
+    const stackDate=dT&&S.datePos!=='beside';
+    const tw=Math.max(nW,cW,stackDate?dW:0,mm(S.sigW)*g.size/100*.6,mm(20));
+    const ops=[];let y=0,first=true;const Y={};
+    const up=(key,size)=>{if(!first)y+=size*1.32;Y[key]=y;first=false};
+    if(dT&&S.datePos==='below')up('date',ds);
+    if(cT)up('cap',cs);
+    up('name',ns);
+    const nameY=Y.name;
+    if(cT)ops.push({t:'text',x:al(cW,tw),y:Y.cap,txt:cT,f:fC,s:cs,w:cW});
+    if(nT)ops.push({t:'text',x:al(nW,tw),y:nameY,txt:nT,f:fN,s:ns,w:nW});
+    const sw=mm(S.sigW)*(g.size||100)/100,sh=g.img?sw*g.img.h/g.img.w:sw*.42;
+    const nc=nW?al(nW,tw)+nW/2:tw/2;
+    const sx=nc-sw/2+mm(g.dx),sy=nameY+mm(S.sigLift);
+    let top=Math.max(nameY+ns*.75,sy+sh);
+    if(S.line){const lw=Math.max(nW,cW)+mm(6),lx=al(Math.max(nW,cW),tw)-mm(3),ly=nameY+ns*.95;ops.push({t:'line',x1:lx,y1:ly,x2:lx+lw,y2:ly,th:.7*k});top=Math.max(top,ly)}
+    const sig={i,x:sx,y:sy,w:sw,h:sh,has:!!g.img};
+    if(g.img)ops.push({t:'img',i,x:sx,y:sy,w:sw,h:sh});
+    if(dT){
+      let dx,dy;
+      if(S.datePos==='beside'){dx=sx+sw+mm(1.5);dy=nameY+ns*2.3}
+      else if(S.datePos==='above'){dx=al(dW,tw);dy=top+ds*.55+mm(1)}
+      else{dx=al(dW,tw);dy=Y.date}
+      dx+=mm(S.dateDx);dy+=mm(S.dateDy);
+      ops.push({t:'text',x:dx,y:dy,txt:dT,f:fC,s:ds,w:dW});
+      if(S.datePos!=='below')top=Math.max(top,dy+ds*.75);
+    }
+    const pre=top;let lab=null;
+    if(lT){const ly=top+mm(3)+ls*.2;lab={t:'text',x:0,y:ly,txt:lT,f:fC,s:ls,w:lW};ops.push(lab);top=ly+ls*.75}
+    const bot=Math.min(-(first?ns:(dT&&S.datePos==='below'?ds:cT?cs:ns))*.25,sy);
+    return {ops,tw,top,bot,sig,pre,lab};
+  });
+  // place blocks
+  const placed=[];const n=blocks.length,sh0=mm(S.shiftX),base=mm(S.mBottom);
+  if(S.layout==='row'){
+    const x0=mm(S.mSide),cw=(Wd-2*x0)/n;
+    const rt=Math.max(...blocks.map(b=>b.pre));blocks.forEach(b=>{if(b.lab){b.lab.y=rt+mm(3)+ls*.2;b.top=b.lab.y+ls*.75}});
+    blocks.forEach((b,i)=>{const cx=x0+i*cw;const bx=S.align==='left'?cx:S.align==='right'?cx+cw-b.tw:cx+(cw-b.tw)/2;placed.push([b,bx+sh0,base])});
+  }else{
+    const TW=Math.max(...blocks.map(b=>b.tw));
+    const bx=S.blockAlign==='left'?mm(S.mSide):S.blockAlign==='right'?Wd-mm(S.mSide)-TW:(Wd-TW)/2;
+    let y0=base;const arr=[];
+    for(let i=n-1;i>=0;i--){const b=blocks[i];if(i<n-1){const nb=blocks[i+1],ny=arr[0][2];y0=ny+nb.top+mm(S.gap)-b.bot}arr.unshift([b,bx+al(b.tw,TW)+sh0,y0])}
+    placed.push(...arr);
+  }
+  const ops=[],sigs=[];let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
+  const ext=(a,b,c,d)=>{x1=Math.min(x1,a);y1=Math.min(y1,b);x2=Math.max(x2,c);y2=Math.max(y2,d)};
+  for(const [b,ox,oy] of placed){
+    for(const o of b.ops){
+      if(o.t==='text'){const q={...o,x:o.x+ox,y:o.y+oy};ops.push(q);ext(q.x,q.y-q.s*.25,q.x+q.w,q.y+q.s*.75)}
+      else if(o.t==='img'){const q={...o,x:o.x+ox,y:o.y+oy};ops.push(q);ext(q.x,q.y,q.x+q.w,q.y+q.h)}
+      else{const q={...o,x1:o.x1+ox,x2:o.x2+ox,y1:o.y1+oy,y2:o.y2+oy};ops.push(q);ext(q.x1,q.y1-1,q.x2,q.y1+1)}
+    }
+    const s={...b.sig,x:b.sig.x+ox,y:b.sig.y+oy};sigs.push(s);ext(s.x,s.y,s.x+s.w,s.y+s.h);
+    ext(ox,oy+b.bot,ox+b.tw,oy+b.top);
+  }
+  return {ops,sigs,box:{x:x1,y:y1,w:x2-x1,h:y2-y1},k};
+}
+
+/* ---------- PDF stamping ---------- */
+let P=null;
+const MET={"arial-r":{"w":[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,-1,556,-1,222,556,333,1000,556,556,333,1000,667,333,1000,-1,611,-1,-1,222,222,333,333,350,556,1000,333,1000,500,333,944,-1,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,552,400,549,333,333,333,576,537,333,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,549,611,556,556,556,556,500,556,500],"asc":728,"dsc":-210,"cap":688,"bb":[-203,-212,1000,878],"ps":"LiberationSans"},"arial-b":{"w":[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,-1,556,-1,278,556,500,1000,556,556,333,1000,667,333,1000,-1,611,-1,-1,278,278,500,500,350,556,1000,333,1000,556,333,944,-1,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,552,400,549,333,333,333,576,556,333,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,549,611,611,611,611,611,556,611,556],"asc":728,"dsc":-210,"cap":688,"bb":[-184,-222,1000,896],"ps":"LiberationSans-Bold"},"calibri-r":{"w":[226,326,401,498,507,715,682,221,303,303,498,498,250,306,252,386,507,507,507,507,507,507,507,507,507,507,268,268,498,498,498,463,894,579,544,533,615,488,459,631,623,252,319,520,420,855,646,662,517,673,543,459,487,642,567,890,519,487,468,307,386,307,498,498,291,479,525,423,525,498,305,471,525,229,239,455,229,799,525,527,525,525,349,391,335,525,452,715,433,453,395,314,460,314,498,-1,507,-1,250,498,418,690,498,498,395,1038,459,339,867,-1,468,-1,-1,250,250,418,418,498,498,905,450,705,391,339,850,-1,395,487,226,326,498,507,498,507,498,498,393,834,402,512,498,-1,507,394,339,498,336,334,292,550,586,252,307,246,422,512,636,671,675,463,579,579,579,579,579,579,763,533,488,488,488,488,252,252,252,252,625,646,662,662,662,662,662,498,664,642,642,642,642,487,517,527,479,479,479,479,479,479,773,423,498,498,498,498,229,229,229,229,525,525,527,527,527,527,527,498,529,525,525,525,525,453,525,453],"asc":750,"dsc":-250,"cap":642,"bb":[-115,-172,1006,884],"ps":"Carlito-Regular"},"calibri-b":{"w":[226,326,438,498,507,729,705,233,312,312,498,498,258,306,267,430,507,507,507,507,507,507,507,507,507,507,276,276,498,498,498,463,898,606,561,529,630,488,459,637,631,267,331,547,423,874,659,676,532,686,563,473,495,653,591,906,551,520,478,325,430,325,498,498,300,494,537,418,537,503,316,474,537,246,255,480,246,813,537,538,537,537,355,399,347,537,473,745,459,474,397,344,475,344,498,-1,507,-1,258,498,435,711,498,498,401,1062,473,344,874,-1,478,-1,-1,258,258,435,435,498,498,905,444,720,399,344,843,-1,397,520,226,326,498,507,498,507,498,498,415,834,416,539,498,-1,507,390,342,498,338,336,301,563,598,268,303,252,435,539,658,691,702,463,606,606,606,606,606,606,775,529,488,488,488,488,267,267,267,267,639,659,676,676,676,676,676,498,681,653,653,653,653,520,532,555,494,494,494,494,494,494,775,418,503,503,503,503,246,246,246,246,537,537,538,538,538,538,538,498,544,537,537,537,537,474,537,474],"asc":750,"dsc":-250,"cap":648,"bb":[-88,-178,1037,897],"ps":"Carlito-Bold"},"gothic-r":{"w":[277,295,309,554,554,775,757,198,368,368,430,720,277,332,277,513,554,554,554,554,554,554,554,554,554,554,277,277,730,720,730,591,867,740,574,813,744,536,485,872,683,226,482,591,462,919,740,869,592,871,607,498,426,655,702,960,609,592,480,348,513,348,606,500,375,683,682,647,685,650,314,673,610,200,203,502,200,938,610,655,682,682,301,388,339,608,554,831,480,536,425,368,234,368,606,-1,554,-1,354,554,502,816,553,553,502,1174,498,251,1194,-1,480,-1,-1,351,351,502,484,520,500,1000,439,1000,388,251,1137,-1,425,592,277,295,554,554,554,554,606,615,369,747,369,425,757,332,747,485,400,720,332,332,375,608,564,234,324,332,369,425,831,831,831,591,740,740,740,740,740,740,992,813,536,536,536,536,226,226,226,226,790,740,869,869,869,869,869,608,868,655,655,655,655,592,592,554,683,683,683,683,683,683,1157,647,650,650,650,650,200,200,200,200,655,610,655,655,655,655,655,720,653,608,608,608,608,536,682,536],"asc":739,"dsc":-192,"cap":739,"bb":[-77,-249,1151,992],"ps":"TeXGyreAdventor-Regular"},"gothic-b":{"w":[280,280,360,560,560,860,680,220,424,424,492,720,280,420,280,570,560,560,560,560,560,560,560,560,560,560,280,280,735,720,735,560,740,740,580,780,700,520,480,840,680,280,480,620,440,900,740,840,560,840,580,520,420,640,700,900,680,620,500,404,570,404,600,500,420,660,660,640,660,640,280,660,600,240,260,580,240,940,600,640,660,660,320,440,300,600,560,800,560,580,460,424,288,424,600,-1,560,-1,280,560,480,779,560,560,540,1280,520,240,1060,-1,500,-1,-1,280,280,480,480,580,500,1000,480,1000,440,240,1080,-1,460,620,280,280,560,560,560,560,600,560,500,740,360,460,784,420,740,420,400,720,336,336,420,576,600,293,340,336,360,460,840,840,840,560,740,740,740,740,740,740,900,780,520,520,520,520,280,280,280,280,742,740,840,840,840,840,840,646,840,640,640,640,640,620,560,600,660,660,660,660,660,660,1080,640,640,640,640,640,240,240,240,240,640,600,640,640,640,640,640,720,660,600,600,600,600,580,660,580],"asc":739,"dsc":-185,"cap":739,"bb":[-78,-256,1248,1027],"ps":"TeXGyreAdventor-Bold"},"lato-r":{"w":[193,343,397,580,580,786,703,230,300,300,400,580,212,347,212,373,580,580,580,580,580,580,580,580,580,580,252,252,580,580,580,398,822,680,647,685,753,581,566,734,756,307,444,681,514,920,756,798,611,798,644,530,590,730,680,1019,643,629,624,300,375,300,580,394,307,507,559,467,559,524,337,511,556,256,254,524,256,821,556,556,552,559,403,434,373,556,512,766,504,512,462,300,300,300,580,-1,580,-1,212,580,364,727,580,580,307,1153,530,316,1096,-1,624,-1,-1,212,212,364,364,580,556,821,307,720,434,316,867,-1,462,629,193,343,580,580,580,580,300,503,307,798,342,463,580,347,798,307,397,580,332,332,307,556,669,273,307,332,381,463,712,712,713,398,680,680,680,680,680,680,929,685,581,581,581,581,307,307,307,307,789,756,798,798,798,798,798,580,798,730,730,730,730,629,611,609,507,507,507,507,507,507,816,467,524,524,524,524,256,256,256,256,553,556,556,556,556,556,556,580,556,556,556,556,556,512,552,512],"asc":805,"dsc":-195,"cap":716,"bb":[-28,-182,1116,918],"ps":"Lato-Regular"},"lato-b":{"w":[226,326,438,498,507,729,705,233,312,312,498,498,258,306,267,430,507,507,507,507,507,507,507,507,507,507,276,276,498,498,498,463,898,606,561,529,630,488,459,637,631,267,331,547,423,874,659,676,532,686,563,473,495,653,591,906,551,520,478,325,430,325,498,498,300,494,537,418,537,503,316,474,537,246,255,480,246,813,537,538,537,537,355,399,347,537,473,745,459,474,397,344,475,344,498,-1,507,-1,258,498,435,711,498,498,401,1062,473,344,874,-1,478,-1,-1,258,258,435,435,498,498,905,444,720,399,344,843,-1,397,520,226,326,498,507,498,507,498,498,415,834,416,539,498,-1,507,390,342,498,338,336,301,563,598,268,303,252,435,539,658,691,702,463,606,606,606,606,606,606,775,529,488,488,488,488,267,267,267,267,639,659,676,676,676,676,676,498,681,653,653,653,653,520,532,555,494,494,494,494,494,494,775,418,503,503,503,503,246,246,246,246,537,537,538,538,538,538,538,498,544,537,537,537,537,474,537,474],"asc":750,"dsc":-250,"cap":648,"bb":[-88,-178,1037,897],"ps":"Carlito-Bold"}};
+const CP=[0x20AC,0,0x201A,0x0192,0x201E,0x2026,0x2020,0x2021,0x02C6,0x2030,0x0160,0x2039,0x0152,0,0x017D,0,0,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,0x02DC,0x2122,0x0161,0x203A,0x0153,0,0x017E,0x0178];
+const WIN=new Map();for(let c=32;c<256;c++){if(c===127)continue;const u=c>=128&&c<160?CP[c-128]:c;if(u)WIN.set(String.fromCharCode(u),c)}
+const FB=new Map();
+function fontFile(id){const emb=window.LMS_FONTS&&window.LMS_FONTS[id];if(emb&&!FB.has(id)){const b=atob(emb),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);FB.set(id,Promise.resolve(a))}
+  if(!FB.has(id))FB.set(id,fetch('fonts/'+id+'.ttf').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>new Uint8Array(b)).catch(e=>{FB.delete(id);throw e}));return FB.get(id)}
+function stdFont(f){return {ok:ch=>{try{f.encodeText(ch);return true}catch(e){return false}},w:(t,s)=>f.widthOfTextAtSize(t,s),draw:(pg,t,x,y,s,rot)=>pg.drawText(t,{x,y,size:s,font:f,color:P.rgb(0,0,0),rotate:rot})}}
+async function customFont(doc,id){
+  const m=MET[id],bytes=await fontFile(id),ctx=doc.context,name=m.ps.replace(/[^A-Za-z0-9-]/g,'');
+  const ff=ctx.register(ctx.flateStream(bytes,{Length1:bytes.length}));
+  const fd=ctx.register(ctx.obj({Type:'FontDescriptor',FontName:name,Flags:32,FontBBox:m.bb,ItalicAngle:0,Ascent:m.asc,Descent:m.dsc,CapHeight:m.cap,StemV:80,FontFile2:ff}));
+  const ref=ctx.register(ctx.obj({Type:'Font',Subtype:'TrueType',BaseFont:name,FirstChar:32,LastChar:255,Widths:m.w.map(v=>Math.max(0,v)),Encoding:'WinAnsiEncoding',FontDescriptor:fd}));
+  const keys=new WeakMap(),code=ch=>{const c=WIN.get(ch);return c!==undefined&&m.w[c-32]>=0?c:undefined};
+  return {ok:ch=>code(ch)!==undefined,
+    w:(t,s)=>{let x=0;for(const ch of t){const c=code(ch);if(c!==undefined)x+=m.w[c-32]}return x*s/1000},
+    draw:(pg,t,x,y,s,rot)=>{let k=keys.get(pg.node);if(!k){k=pg.node.newFontDictionary('LMS'+id.replace('-',''),ref);keys.set(pg.node,k)}
+      let hex='';for(const ch of t){const c=code(ch);if(c!==undefined)hex+=c.toString(16).padStart(2,'0')}
+      pg.pushOperators(...P.drawText(P.PDFHexString.of(hex),{color:P.rgb(0,0,0),font:k,size:s,rotate:rot,xSkew:P.degrees(0),ySkew:P.degrees(0),x,y}))}};
+}
+let fontWarned=false;
+async function fontsFor(doc){
+  const F=FONTS[S.font]||FONTS.arial;
+  if(F.std)return {reg:stdFont(await doc.embedFont(P.StandardFonts[F.std[0]])),bold:stdFont(await doc.embedFont(P.StandardFonts[F.std[1]]))};
+  try{const reg=await customFont(doc,F.r);return {reg,bold:S.bold?await customFont(doc,F.b):reg}}
+  catch(e){if(!fontWarned){fontWarned=true;toast(F.label+' could not load here, so Helvetica is used instead.')}return {reg:stdFont(await doc.embedFont(P.StandardFonts.Helvetica)),bold:stdFont(await doc.embedFont(P.StandardFonts.HelveticaBold))}}
+}
+const bytesCache=new Map();
+function urlBytes(u){if(bytesCache.has(u))return bytesCache.get(u);const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);bytesCache.set(u,a);return a}
+async function embedsFor(doc){const out=[];for(const g of S.sigs)out.push(g.img?await doc.embedPng(urlBytes(g.img.url)):null);return out}
+function frame(page){
+  const c=page.getCropBox(),r=((page.getRotation().angle%360)+360)%360;
+  const Wd=r%180?c.height:c.width,Hd=r%180?c.width:c.height;
+  const map=(vx,vy)=>r===90?[c.x+c.width-vy,c.y+vx]:r===180?[c.x+c.width-vx,c.y+c.height-vy]:r===270?[c.x+vy,c.y+c.height-vx]:[c.x+vx,c.y+vy];
+  return {Wd,Hd,r,map};
+}
+function stampPage(page,F,E){
+  const fr=frame(page),G=geom(fr.Wd,fr.Hd,F),rot=P.degrees(fr.r),black=P.rgb(0,0,0);
+  for(const o of G.ops){
+    if(o.t==='text'){const [x,y]=fr.map(o.x,o.y);o.f.draw(page,o.txt,x,y,o.s,rot)}
+    else if(o.t==='img'&&E[o.i]){const [x,y]=fr.map(o.x,o.y);page.drawImage(E[o.i],{x,y,width:o.w,height:o.h,rotate:rot})}
+    else if(o.t==='line'){const [a,b]=fr.map(o.x1,o.y1),[c,d]=fr.map(o.x2,o.y2);page.drawLine({start:{x:a,y:b},end:{x:c,y:d},thickness:o.th,color:black})}
+  }
+  return {G,...fr};
+}
+function pagesFor(n){
+  const all=[...Array(n).keys()];
+  if(S.pages==='first')return [0];if(S.pages==='all')return all;
+  if(S.pages==='custom'){const set=new Set();for(const tok of String(S.custom).toLowerCase().split(/[,\s]+/)){if(!tok)continue;const v=t=>t==='last'?n:parseInt(t,10);const m=tok.split('-');let a=v(m[0]),b=m.length>1?v(m[1]):a;if(!isFinite(a)||!isFinite(b))continue;if(a>b)[a,b]=[b,a];for(let p=Math.max(1,a);p<=Math.min(n,b);p++)set.add(p-1)}if(set.size)return [...set].sort((a,b)=>a-b)}
+  return [n-1];
+}
+
+/* ---------- files ---------- */
+const files=[];let cur=-1,pv=null,sampleDoc=null,view='page';
+async function makeSample(){
+  const d=await P.PDFDocument.create(),p=d.addPage([595.28,841.89]),f=await d.embedFont(P.StandardFonts.Helvetica),fb=await d.embedFont(P.StandardFonts.HelveticaBold),g=P.rgb(.82,.83,.8);
+  p.drawText('SAMPLE PAGE',{x:57,y:780,size:16,font:fb});
+  p.drawText('A stand-in document so you can shape the template. Add your own PDFs to sign them.',{x:57,y:760,size:9.5,font:f,color:P.rgb(.35,.36,.33)});
+  let y=720;for(let i=0;i<22;i++){p.drawRectangle({x:57,y,width:i%6===5?250:481-(i*37%90),height:7,color:g});y-=i%6===5?30:17}
+  return d;
+}
+async function addFiles(list){
+  for(const fl of list){
+    if(!/\.pdf$/i.test(fl.name)&&fl.type!=='application/pdf'){toast(fl.name+' is not a PDF');continue}
+    try{const bytes=new Uint8Array(await fl.arrayBuffer());const doc=await P.PDFDocument.load(bytes,{ignoreEncryption:true});files.push({name:fl.name,bytes,doc,n:doc.getPageCount()})}
+    catch(e){toast('Could not open '+fl.name+': it may be damaged or password-protected.')}
+  }
+  if(files.length&&cur<0)cur=0;
+  if(files.length){cur=Math.min(Math.max(cur,0),files.length-1);pv=null}
+  renderFiles();schedule();
+}
+function renderFiles(){
+  const box=$('#files');
+  box.innerHTML=files.map((f,i)=>`<span class="chip${i===cur?' on':''}"><button type="button" class="nm" data-f="${i}" title="${esc(f.name)}">${esc(f.name)}</button><span class="pg">${f.n} p</span><button type="button" class="x" data-rm="${i}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('')+(files.length?'':'<span class="sample">Sample page</span>')+'<button class="btn sm" id="addPdf" type="button">+ Add PDFs</button>';
+  const m=files.length>1;$('#dlBtn').textContent=m?`Download all ${files.length} as .zip`:'Download signed PDF';$('#dlBtn').disabled=!files.length;$('#dlEach').hidden=!m;
+  $('#dlNote').textContent=files.length?`The same template goes on ${S.pages==='all'?'every page':S.pages==='first'?'the first page':S.pages==='custom'?'the listed pages':'the last page'} of each file. Point at the signature block on the page to drag it into place.`:'Add a PDF to sign it. Until then, the template is shown on a sample A4 page.';
+}
+
+/* ---------- preview ---------- */
+let pdfjs=null,busy=false,again=false,schT,scale=1,lastGeo=null;
+const schedule=()=>{clearTimeout(schT);schT=setTimeout(refresh,80)};
+async function refresh(){if(!P)return;if(busy){again=true;return}busy=true;try{await draw()}catch(e){console.error(e);$('#msg').hidden=false;$('#msg').textContent='Preview error: '+(e&&e.message||e)}busy=false;if(again){again=false;refresh()}}
+async function draw(){
+  const src=files[cur]?files[cur].doc:(sampleDoc||(sampleDoc=await makeSample()));
+  const n=src.getPageCount(),targets=pagesFor(n);
+  if(pv===null||pv>=n)pv=targets[0];
+  const out=await P.PDFDocument.create(),[p]=await out.copyPages(src,[pv]);out.addPage(p);
+  const stamped=targets.includes(pv);
+  const res=stamped?stampPage(p,await fontsFor(out),await embedsFor(out)):{...frame(p),G:null};
+  lastGeo=res;
+  const name=files[cur]?files[cur].name:'Sample page';
+  $('#status').textContent=`${name} · page ${pv+1} of ${n} · ${fmtLen(res.Wd)} × ${fmtLen(res.Hd)} ${S.unit==='in'?'in':S.unit} ${res.Wd>res.Hd?'landscape':'portrait'} · ${stamped?'signature block on this page':'not signed (outside the page rule)'}`;
+  if(!pdfjs){$('#msg').textContent='The PDF preview could not load, but signing and downloading still work.';return}
+  const bytes=await out.save();
+  const task=pdfjs.getDocument({data:bytes}),doc=await task.promise;
+  try{
+    const pg=await doc.getPage(1),v1=pg.getViewport({scale:1});
+    const st=$('#stage'),aw=Math.max(200,st.clientWidth-(innerWidth<=600?28:48));
+    scale=view==='width'?aw/v1.width:Math.min(aw/v1.width,Math.max(320,innerHeight*.7)/v1.height);
+    const dpr=Math.min(devicePixelRatio||1,2.5),vp=pg.getViewport({scale:scale*dpr}),cv=$('#cv');
+    const tmp=document.createElement('canvas');tmp.width=Math.ceil(vp.width);tmp.height=Math.ceil(vp.height);
+    const tctx=tmp.getContext('2d');
+    await pg.render({canvasContext:tctx,canvas:tmp,viewport:vp}).promise;
+    cv.width=tmp.width;cv.height=tmp.height;cv.getContext('2d').drawImage(tmp,0,0);
+    cv.style.width=(v1.width*scale)+'px';cv.style.height=(v1.height*scale)+'px';
+    $('#sheet').hidden=false;$('#msg').hidden=true;
+    overlay(res,v1.height);
+    if(view==='width'&&res.G&&!dragging){const b=res.G.box;st.scrollTop=Math.max(0,(v1.height-b.y-b.h)*scale-60)}
+  }finally{try{task.destroy()}catch(e){}}
+}
+function overlay(res,Hd){
+  const ov=$('#ov');ov.innerHTML='';if(!res.G)return;
+  const b=res.G.box,px=v=>v*scale;
+  const blk=document.createElement('div');blk.className='blk';blk.tabIndex=0;blk.setAttribute('role','button');blk.setAttribute('aria-label','Signature block. Drag or use arrow keys to move.');
+  Object.assign(blk.style,{left:px(b.x-3)+'px',top:px(Hd-b.y-b.h-3)+'px',width:px(b.w+6)+'px',height:px(b.h+6)+'px'});
+  blk.innerHTML='<span>⤧ drag to move</span>';ov.append(blk);bindDrag(blk);
+  for(const s of res.G.sigs){if(s.has)continue;const d=document.createElement('button');d.type='button';d.className='ph';d.textContent='+ signature';d.title='Add a signature image for '+(S.sigs[s.i].name||'signatory '+(s.i+1));
+    Object.assign(d.style,{left:px(s.x)+'px',top:px(Hd-s.y-s.h)+'px',width:px(s.w)+'px',height:px(s.h)+'px',fontSize:Math.max(9,Math.min(12,px(s.h)/3))+'px'});
+    d.addEventListener('click',()=>pickImg(s.i));d.addEventListener('pointerdown',e=>e.stopPropagation());ov.append(d)}
+}
+let dragging=false;
+function bindDrag(el){
+  let sx,sy,b0,x0;
+  const unit=()=>scale*MM*(lastGeo&&lastGeo.G?lastGeo.G.k:1);
+  el.addEventListener('pointerdown',e=>{dragging=true;el.classList.add('dragging');sx=e.clientX;sy=e.clientY;b0=S.mBottom;x0=S.shiftX;el.setPointerCapture(e.pointerId);e.preventDefault()});
+  el.addEventListener('pointermove',e=>{if(!dragging||!el.hasPointerCapture(e.pointerId))return;const dx=e.clientX-sx,dy=e.clientY-sy;el.style.transform=`translate(${dx}px,${dy}px)`;
+    S.shiftX=Math.round((x0+dx/unit())*2)/2;S.mBottom=Math.round((b0-dy/unit())*2)/2;syncInputs()});
+  const end=e=>{if(!dragging)return;dragging=false;el.classList.remove('dragging');commit();schedule()};
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+  el.addEventListener('keydown',e=>{const st=e.shiftKey?5:.5;let h=0;if(e.key==='ArrowLeft')S.shiftX-=st,h=1;if(e.key==='ArrowRight')S.shiftX+=st,h=1;if(e.key==='ArrowUp')S.mBottom+=st,h=1;if(e.key==='ArrowDown')S.mBottom-=st,h=1;if(h){e.preventDefault();syncInputs();commit();schedule();requestAnimationFrame(()=>{})}});
+}
+
+/* ---------- controls ---------- */
+function syncInputs(){
+  $$('.panel [data-k]').forEach(el=>{const k=el.dataset.k;if(el.classList.contains('seg')){el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===S[k])));return}
+    if(el.type==='checkbox')el.checked=!!S[k];else if(el.hasAttribute('data-len')){el.step=UST[S.unit];if(document.activeElement!==el)el.value=toU(S[k])}else if(document.activeElement!==el)el.value=S[k]});
+  $$('.panel i.u').forEach(i=>i.textContent=S.unit);$('#fontNote').textContent=FNOTE[S.font]||'';
+  $('#customWrap').hidden=S.pages!=='custom';
+  $('#blockGrp').classList.toggle('dim',S.layout!=='stack');$('#gapWrap').classList.toggle('dim',S.layout!=='stack');
+}
+function renderSigs(){
+  $('#sigs').innerHTML=S.sigs.map((g,i)=>`<div class="card" data-i="${i}">
+    <header><b><em>0${i+1}</em>Signatory</b>${S.sigs.length>1?`<button class="btn ghost sm" type="button" data-act="rm" aria-label="Remove signatory ${i+1}">Remove</button>`:''}</header>
+    <label class="f">Label above (optional)<input type="text" data-f="label" value="${esc(g.label)}" placeholder="e.g. Prepared by:"></label>
+    <label class="f">Printed name<input type="text" data-f="name" value="${esc(g.name)}"></label>
+    <label class="f">Caption under the name<input type="text" data-f="cap" value="${esc(g.cap)}" placeholder="e.g. Printed Name & Signature of Teacher"></label>
+    <div class="sigbox"><div class="thumb">${g.img?`<img alt="Signature" src="${esc(g.img.url)}">`:'<span>no signature</span>'}</div>
+      <div class="mini"><button class="btn sm" type="button" data-act="up">Upload</button><button class="btn sm" type="button" data-act="draw">Draw</button>${g.img?'<button class="btn ghost sm" type="button" data-act="clr">Remove</button>':''}</div></div>
+    <div class="g2"><label class="f">Signature size<div class="num"><input type="number" data-f="size" min="20" max="300" step="5" value="${g.size}"><i>%</i></div></label>
+      <label class="f">Signature nudge<div class="num"><input type="number" data-f="dx" data-len step="${UST[S.unit]}" value="${toU(g.dx)}"><i class="u">${S.unit}</i></div></label></div>
+    <label class="tg"><input type="checkbox" data-f="dateOn"${g.dateOn?' checked':''}> Show date signed</label>
+    <div class="g2"${g.dateOn?'':' hidden'}><input type="date" data-f="date" value="${esc(g.date)}" aria-label="Date signed for signatory ${i+1}"><button class="btn ghost sm" type="button" data-act="today">Today</button></div>
+  </div>`).join('');
+  $('#addSig').hidden=S.sigs.length>=4;
+}
+function syncAll(){syncInputs();renderSigs();renderFiles();renderTpl()}
+
+$('.panel').addEventListener('input',e=>{
+  const el=e.target;
+  if(el.dataset.k){const k=el.dataset.k;const nv=el.value===''?0:parseFloat(el.value)||0;S[k]=el.type==='checkbox'?el.checked:el.hasAttribute('data-len')?fromU(nv):el.type==='number'?nv:el.value;if(k==='pages')pv=null;syncInputs();schedule();if(el.type==='checkbox'||el.tagName==='SELECT')commit();return}
+  const card=el.closest('.card');if(!card||!el.dataset.f)return;const g=S.sigs[+card.dataset.i],f=el.dataset.f;
+  g[f]=el.type==='checkbox'?el.checked:el.hasAttribute('data-len')?fromU(parseFloat(el.value)||0):el.type==='number'?(parseFloat(el.value)||0):el.value;
+  if(f==='dateOn'){renderSigs();commit()}schedule();
+});
+$('.panel').addEventListener('change',()=>commit());
+$('.panel').addEventListener('click',e=>{
+  const sb=e.target.closest('.seg[data-k] button');
+  if(sb){const k=sb.parentElement.dataset.k;S[k]=sb.dataset.v;if(k==='pages'){pv=null;renderFiles()}if(k==='unit')renderSigs();syncInputs();schedule();commit();return}
+  const tb=e.target.closest('[data-tab]');
+  if(tb){$$('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b===tb)));$$('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==tb.dataset.tab);return}
+  const a=e.target.closest('[data-act]');if(!a)return;const i=+a.closest('.card').dataset.i,g=S.sigs[i];
+  if(a.dataset.act==='rm'){S.sigs.splice(i,1);renderSigs();commit();schedule()}
+  else if(a.dataset.act==='up')pickImg(i);
+  else if(a.dataset.act==='draw')openPad(i);
+  else if(a.dataset.act==='clr'){g.img=null;renderSigs();commit();schedule()}
+  else if(a.dataset.act==='today'){g.date=today();renderSigs();commit();schedule()}
+});
+$('#addSig').addEventListener('click',()=>{if(S.sigs.length>=4)return;S.sigs.push(mkSig({cap:'Printed Name & Signature'}));renderSigs();commit();schedule();const c=$$('.card');c[c.length-1].querySelector('[data-f=name]').focus()});
+$('#resetPos').addEventListener('click',()=>{S.mBottom=DEF.mBottom;S.mSide=DEF.mSide;S.shiftX=0;S.gap=DEF.gap;syncInputs();commit();schedule()});
+$('#viewSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;$$('#viewSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));schedule()});
+$('#pPrev').addEventListener('click',()=>{if(pv>0){pv--;schedule()}});
+$('#pNext').addEventListener('click',()=>{const n=files[cur]?files[cur].n:1;if(pv<n-1){pv++;schedule()}});
+$('#files').addEventListener('click',e=>{
+  if(e.target.closest('#addPdf'))return $('#pdfIn').click();
+  const f=e.target.closest('[data-f]'),r=e.target.closest('[data-rm]');
+  if(f){cur=+f.dataset.f;pv=null;renderFiles();schedule()}
+  if(r){files.splice(+r.dataset.rm,1);if(cur>=files.length)cur=files.length-1;pv=null;renderFiles();schedule()}
+});
+$('#pdfIn').addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''});
+const stg=$('#stage');
+['dragenter','dragover'].forEach(t=>stg.addEventListener(t,e=>{e.preventDefault();stg.classList.add('drag')}));
+['dragleave','drop'].forEach(t=>stg.addEventListener(t,e=>{e.preventDefault();stg.classList.remove('drag')}));
+stg.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files.length)addFiles([...e.dataTransfer.files])});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();undo()}});
+$('#undo').addEventListener('click',undo);
+let lastW=0;const ro=new ResizeObserver(()=>{const w=stg.clientWidth;if(Math.abs(w-lastW)>4){lastW=w;schedule()}});ro.observe(stg);
+
+/* ---------- signature images ---------- */
+let imgTarget=0;
+function pickImg(i){imgTarget=i;$('#imgIn').click()}
+function processCanvas(c,clean){
+  const ctx=c.getContext('2d',{willReadFrequently:true}),W=c.width,H=c.height,id=ctx.getImageData(0,0,W,H),d=id.data;
+  let x1=W,y1=H,x2=-1,y2=-1;
+  for(let p=0,i=0;p<d.length;p+=4,i++){
+    if(clean){const l=.299*d[p]+.587*d[p+1]+.114*d[p+2];const a=l>=225?0:l<=140?1:(225-l)/85;d[p+3]=Math.round(d[p+3]*a);if(a>0){d[p]=d[p]*.7;d[p+1]=d[p+1]*.7;d[p+2]=d[p+2]*.7}}
+    if(d[p+3]>24){const x=i%W,y=(i/W)|0;if(x<x1)x1=x;if(x>x2)x2=x;if(y<y1)y1=y;if(y>y2)y2=y}
+  }
+  if(x2<0)return null;
+  ctx.putImageData(id,0,0);
+  const m=6;x1=Math.max(0,x1-m);y1=Math.max(0,y1-m);x2=Math.min(W-1,x2+m);y2=Math.min(H-1,y2+m);
+  const o=document.createElement('canvas');o.width=x2-x1+1;o.height=y2-y1+1;o.getContext('2d').drawImage(c,x1,y1,o.width,o.height,0,0,o.width,o.height);
+  return {url:o.toDataURL('image/png'),w:o.width,h:o.height};
+}
+function setSig(i,im){if(!im){toast('No ink found in that image. Try a darker, tighter photo.');return}S.sigs[i].img=im;renderSigs();commit();schedule();toast('Signature added')}
+$('#imgIn').addEventListener('change',e=>{
+  const fl=e.target.files[0];e.target.value='';if(!fl)return;
+  const url=URL.createObjectURL(fl),im=new Image();
+  im.onload=()=>{const sc=Math.min(1,1400/im.width),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);setSig(imgTarget,processCanvas(c,$('#cleanBg').checked))};
+  im.onerror=()=>{URL.revokeObjectURL(url);toast('That image type is not supported here. Use PNG or JPG.')};im.src=url;
+});
+/* draw pad */
+let padIdx=0,ink='#111111',pctx,drawing=false,lp=null,inked=false;
+const pc=$('#padc');
+function openPad(i){padIdx=i;$('#pad').hidden=false;const r=pc.getBoundingClientRect(),dpr=devicePixelRatio||1;pc.width=Math.round(r.width*dpr);pc.height=Math.round(r.height*dpr);pctx=pc.getContext('2d');pctx.lineCap='round';pctx.lineJoin='round';inked=false;pc.focus()}
+const pt=e=>{const r=pc.getBoundingClientRect();return [(e.clientX-r.left)*pc.width/r.width,(e.clientY-r.top)*pc.height/r.height]};
+pc.addEventListener('pointerdown',e=>{drawing=true;lp=pt(e);pc.setPointerCapture(e.pointerId)});
+pc.addEventListener('pointermove',e=>{if(!drawing)return;const p=pt(e),dpr=devicePixelRatio||1;pctx.strokeStyle=ink;pctx.lineWidth=(e.pressure&&e.pointerType==='pen'?1.5+e.pressure*2.5:2.8)*dpr;pctx.beginPath();pctx.moveTo(lp[0],lp[1]);pctx.lineTo(p[0],p[1]);pctx.stroke();lp=p;inked=true});
+['pointerup','pointercancel'].forEach(t=>pc.addEventListener(t,()=>drawing=false));
+$('#padClr').addEventListener('click',()=>{pctx.clearRect(0,0,pc.width,pc.height);inked=false});
+$('#padNo').addEventListener('click',()=>$('#pad').hidden=true);
+$('#padOk').addEventListener('click',()=>{if(!inked){toast('Draw your signature first');return}$('#pad').hidden=true;setSig(padIdx,processCanvas(pc,false))});
+$('#inkSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ink=b.dataset.v;$$('#inkSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#pad').hidden)$('#pad').hidden=true});
+
+/* ---------- templates ---------- */
+function renderTpl(){
+  $('#tplSel').innerHTML='<option value="">Template…</option><optgroup label="Built-in">'+BUILTIN.map((t,i)=>`<option value="b${i}">${esc(t.name)}</option>`).join('')+'</optgroup>'+(saved.length?'<optgroup label="Saved">'+saved.map((t,i)=>`<option value="u${i}">${esc(t.name)}</option>`).join('')+'</optgroup>':'');
+}
+function applyTpl(data,keepImgs){const old=S.sigs;S=normalize(data);if(keepImgs)S.sigs.forEach((g,i)=>{if(!g.img&&old[i]&&old[i].img)g.img=old[i].img});pv=null;syncAll();commit();schedule()}
+$('#tplSel').addEventListener('change',e=>{const v=e.target.value;if(!v)return;if(v[0]==='b'){applyTpl(BUILTIN[+v.slice(1)].data,true);toast('Applied: '+BUILTIN[+v.slice(1)].name+' (your signature images were kept)')}else{applyTpl(saved[+v.slice(1)].data,false);toast('Applied: '+saved[+v.slice(1)].name)}e.target.value=v});
+$('#tplSave').addEventListener('click',()=>{$('#saveBox').hidden=false;$('#tplName').focus()});
+$('#saveCancel').addEventListener('click',()=>$('#saveBox').hidden=true);
+$('#saveBox').addEventListener('submit',e=>{e.preventDefault();const name=$('#tplName').value.trim();if(!name)return;const t={name,data:clone(S)},j=saved.findIndex(x=>x.name===name);if(j>=0)saved[j]=t;else saved.push(t);
+  if(!LS.set('ipdf.tpl.v1',saved))toast('Saved for this visit only: this browser blocked storage. Use Export to keep it.');else toast('Template saved: '+name);
+  $('#saveBox').hidden=true;$('#tplName').value='';renderTpl();$('#tplSel').value='u'+(j>=0?j:saved.length-1)});
+$('#tplDel').addEventListener('click',()=>{const v=$('#tplSel').value;if(!v||v[0]!=='u'){toast('Pick one of your saved templates to delete it. Built-in ones stay.');return}const t=saved.splice(+v.slice(1),1)[0];LS.set('ipdf.tpl.v1',saved);renderTpl();toast('Deleted '+t.name)});
+$('#tplExp').addEventListener('click',()=>{const v=$('#tplSel').value,name=v&&v[0]==='u'?saved[+v.slice(1)].name:'My signature template';saveFile('signature-template.json',JSON.stringify({app:'let-me-sign-that',v:1,templates:[{name,data:S}]},null,1))});
+$('#tplImp').addEventListener('click',()=>$('#jsonIn').click());
+$('#jsonIn').addEventListener('change',async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;try{const j=JSON.parse(await fl.text());const arr=Array.isArray(j)?j:j.templates||(j.data?[j]:[]);const ok=arr.filter(t=>t&&typeof t.name==='string'&&t.data&&typeof t.data==='object').map(t=>({name:t.name.slice(0,60),data:normalize(t.data)}));if(!ok.length)throw 0;
+  for(const t of ok){const j2=saved.findIndex(x=>x.name===t.name);if(j2>=0)saved[j2]=t;else saved.push(t)}LS.set('ipdf.tpl.v1',saved);renderTpl();applyTpl(ok[0].data,false);toast('Imported '+ok.length+' template'+(ok.length>1?'s':''))}catch(err){toast('That file is not a template export from this tool.')}});
+
+/* ---------- downloads ---------- */
+let DL=null,dlP=null;
+if(window.claude&&typeof window.claude.use==='function')dlP=window.claude.use('downloads').then(d=>(DL=d)).catch(()=>null);
+async function saveFile(name,data){
+  if(!DL&&dlP)await Promise.race([dlP,new Promise(r=>setTimeout(r,3000))]);
+  if(DL){try{await DL.save({filename:name,data});toast('Saved '+name)}catch(e){const c=e&&e.code;toast(c==='declined'?'Download cancelled':c==='rate_limited'?'One moment, then try again':'Could not save: '+(e&&e.message||c||'unknown error'))}return}
+  const blob=data instanceof Blob?data:new Blob([data],{type:/\.json$/.test(name)?'application/json':/\.zip$/.test(name)?'application/zip':'application/pdf'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
+}
+const outName=n=>n.replace(/\.pdf$/i,'')+'-signed.pdf';
+async function signFile(f){const doc=await P.PDFDocument.load(f.bytes,{ignoreEncryption:true});const F=await fontsFor(doc),E=await embedsFor(doc);for(const i of pagesFor(doc.getPageCount()))stampPage(doc.getPage(i),F,E);return doc.save()}
+async function busyBtn(b,fn){const t=b.textContent;b.disabled=true;b.textContent='Signing…';try{await fn()}catch(e){console.error(e);toast('Something went wrong: '+(e&&e.message||e))}b.disabled=false;b.textContent=t}
+$('#dlBtn').addEventListener('click',()=>busyBtn($('#dlBtn'),async()=>{
+  if(files.length===1){await saveFile(outName(files[0].name),await signFile(files[0]));return}
+  if(!window.JSZip){toast('Zip support did not load. Use Save each separately.');return}
+  const z=new JSZip(),used=new Set();
+  for(const f of files){let nm=outName(f.name),k=2;while(used.has(nm))nm=outName(f.name).replace(/\.pdf$/,`-${k++}.pdf`);used.add(nm);z.file(nm,await signFile(f))}
+  await saveFile('signed-pdfs.zip',await z.generateAsync({type:'blob'}));
+}));
+$('#dlEach').addEventListener('click',()=>busyBtn($('#dlEach'),async()=>{for(const f of files)await saveFile(outName(f.name),await signFile(f))}));
+
+/* ---------- barcode + boot ---------- */
+(()=>{let x=0,h='',s=7;while(x<200){s=(s*9301+49297)%233280;const w=1+(s%4);if((s>>3)%3)h+=`<rect x="${x}" width="${w}" height="30" fill="currentColor"/>`;x+=w+1+(s>>5)%2}$('#bc').innerHTML=h})();
+syncAll();
+(async()=>{
+  if(!window.PDFLib){$('#msg').textContent='The PDF engine could not load. Check your connection and reload.';return}
+  P=window.PDFLib;
+  const cdn=['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/','https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'];
+  for(const b of location.protocol==='file:'?cdn:[new URL('vendor/pdfjs/',location.href).href,...cdn]){
+    try{const m=await import(b+'pdf.min.mjs');m.GlobalWorkerOptions.workerSrc=b+'pdf.worker.min.mjs';pdfjs=m;break}catch(e){console.warn('pdf.js load failed from',b,e)}
+  }
+  $('#msg').textContent='Rendering…';renderFiles();refresh();
+})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+Fonts bundled with "Let me sign that" (subset to Western European characters):
+
+arial-r.ttf, arial-b.ttf        Liberation Sans 2 - Copyright (c) 2012 Red Hat, Inc. SIL Open Font License 1.1
+calibri-r.ttf, calibri-b.ttf    Carlito - Copyright (c) 2010-2013 by tyPoland Lukasz Dziedzic. SIL Open Font License 1.1
+lato-b.ttf                      Carlito Bold (as above), used for Lato bold
+lato-r.ttf                      Lato - Copyright (c) 2010-2011 by tyPoland Lukasz Dziedzic. SIL Open Font License 1.1
+gothic-r.ttf, gothic-b.ttf      TeX Gyre Adventor - Copyright 2006-2009 B. Jackowski, J. M. Nowacki (GUST). GUST Font License
+                                (converted to TrueType outlines)
+
+"Arial", "Calibri" and "Century Gothic" are trademarks of their owners; these files are free look-alikes, not those fonts.
+SIL Open Font License 1.1: https://openfontlicense.org
+GUST Font License: https://www.gust.org.pl/projects/e-foundry/licenses
